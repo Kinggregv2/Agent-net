@@ -16,7 +16,8 @@ import net.minecraft.world.phys.Vec3;
  * chests); with no keeper online, a distributor is called to collect it, as for any gatherer.
  */
 final class PickupModule extends GathererModule {
-    private static final int SEARCH = 48;
+    /** As far as it can see items (the server sends them out to about 6 chunks). */
+    private static final int SEARCH = 96;
     private enum State { LOOK, FETCH, DELIVER }
 
     private State state = State.LOOK;
@@ -91,6 +92,21 @@ final class PickupModule extends GathererModule {
                     boolean hot = en != null && en.pos().distanceToSqr(spot.pos()) < 20 * 20;
                     double sd = spot.pos().distanceToSqr(here);
                     if (hot) { status = "waiting for the fight to end before cleaning up after " + spot.who(); idle = 0; if (a.isNavigating()) a.stopNavigation(); return; }
+                    // The items themselves, wherever they lie (the user, 2026-11-29: "the cleanup should go after items dropped on the
+                    // ground"): straight to the nearest one by the spot it can see. Walking to where it died first, it got there after
+                    // the others had taken it all, or stood stuck at a point in the air. Only when it sees none there yet: to the spot.
+                    Vec3 seen = null; double sn = Double.MAX_VALUE;
+                    for (Vec3 v : a.itemsNear(SEARCH)) {
+                        if (gaveUp.containsKey(key(v)) || v.distanceToSqr(spot.pos()) > 12 * 12) continue;
+                        double d = v.distanceToSqr(here);
+                        if (d < sn) { sn = d; seen = v; }
+                    }
+                    if (seen != null) {
+                        if (!spot.equals(lastSpot)) { lastSpot = spot; a.log("cleaning up after " + spot.who() + ": its things " + Math.round(Math.sqrt(sn)) + " blocks off"); }
+                        idle = 0; item = seen; timer = 0; state = State.FETCH;
+                        a.navigate((int) Math.floor(item.x), (int) Math.floor(item.y + 0.2), (int) Math.floor(item.z), 0);
+                        return;
+                    }
                     if (sd > 6 * 6) {
                         if (!spot.equals(lastSpot)) { lastSpot = spot; a.log("going to clean up where " + spot.who() + " died (" + Math.round(Math.sqrt(sd)) + " blocks)"); }
                         status = "going to where " + spot.who() + " died (" + Math.round(Math.sqrt(sd)) + " blocks)";
@@ -114,7 +130,7 @@ final class PickupModule extends GathererModule {
                 Vec3 best = null;
                 double bd = Double.MAX_VALUE;
                 for (Vec3 v : a.itemsNear(SEARCH)) {
-                    if (gaveUp.containsKey(key(v)) || GroundDrops.reservedFor(a.name(), v) || Math.abs(v.y - a.y()) > 12) continue;
+                    if (gaveUp.containsKey(key(v)) || GroundDrops.reservedFor(a.name(), v) || Math.abs(v.y - a.y()) > 16) continue;
                     double d = v.distanceToSqr(a.x(), a.y(), a.z());
                     if (d < bd) { bd = d; best = v; }
                 }
