@@ -103,6 +103,8 @@ public final class PathFinder {
             if (inGoal(cur, goal, radius)) return new Result(trace(cur), true, expanded);
             if (cur.estimate < best.estimate) best = cur;
 
+            // Straight up through water: swimming up a waterfall or a flooded shaft (the user, 2026-11-29: "can't go up waterfalls").
+            relax(open, nodes, cur, cur.x, cur.y + 1, cur.z, swimUp(cur), goal);
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dz = -1; dz <= 1; dz++) {
                     if (dx == 0 && dz == 0) continue;
@@ -191,6 +193,13 @@ public final class PathFinder {
         if (!clear(c.x, c.y + 2, c.z)) return Costs.INF;
         if (!standable(nx, c.y + 1, nz)) return Costs.INF;
         return Math.max(Costs.JUMP_ONE_BLOCK, Costs.WALK_ONE_BLOCK) + Costs.WALK_ONE_BLOCK / 2;
+    }
+
+    /** Up one block in water: its feet and the block above both water (falling water too), room for its head over that. */
+    private double swimUp(PathNode c) {
+        if (c.y + 2 >= maxY || !water(c.x, c.y, c.z) || !water(c.x, c.y + 1, c.z)) return Costs.INF;
+        if (!clearOrWater(c.x, c.y + 2, c.z)) return Costs.INF;
+        return SWIM_ONE_BLOCK * 1.5;
     }
 
     /** MovementDescend / MovementFall: step off and drop 1..MAX_FALL blocks. */

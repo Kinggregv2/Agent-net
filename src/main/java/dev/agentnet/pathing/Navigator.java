@@ -43,6 +43,8 @@ public final class Navigator {
         default void fall() {}
         /** Walking speed factor: 1 normal, 0.3 sneaking. */
         default double speed() { return 1; }
+        /** Its feet in water: it swims up (a waterfall, a flooded shaft) instead of jumping. */
+        default boolean inWater() { return false; }
         /** Carries a pickaxe: without one, no path goes deeper underground than where it stands. */
         default boolean hasPickaxe() { return true; }
     }
@@ -267,7 +269,8 @@ public final class Navigator {
                 body.moveTo(p.x + ox / off * step, p.y, p.z + oz / off * step, Float.NaN);
                 return;
             }
-            ny = Math.min(ty, p.y + RISE);               // step up first, in our own column
+            // In water (up a waterfall): swimming up, holding jump, about 0.12 a tick in vanilla; a jump-sized rise there was not real.
+            ny = Math.min(ty, p.y + (body.inWater() ? 0.12 : RISE)); // step up first, in our own column
         } else if (horiz > 1e-3) {
             // A straight step (along x or along z) from off the line between the two blocks' middles: onto that line
             // first. Its body is 0.6 wide: more than 0.2 off, a shoulder is in the next row, and a block standing there

@@ -3216,6 +3216,7 @@ public final class Agent implements AgentHandle {
             return false;
         }
 
+        @Override public boolean inWater() { return feetInWater(); }
         public double speed() { return sneaking ? 0.3 : feetInWater() ? 0.45 : sprinting ? 1.12 : 1; } // sprinting: 5.6 against 5 blocks a second // swimming: about a player's swim speed
 
         @Override
