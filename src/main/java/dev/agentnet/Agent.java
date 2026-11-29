@@ -3716,6 +3716,7 @@ public final class Agent implements AgentHandle {
             } else if (packet instanceof ClientboundLoginPacket p) {
                 myEntityId = p.playerId();
                 setDimension(p.commonPlayerSpawnInfo());
+                survivalOnJoin(p.commonPlayerSpawnInfo().gameType());
             } else if (packet instanceof ClientboundContainerSetContentPacket p) {
                 if (p.containerId() == 0) {
                     inventoryStateId = p.stateId();
@@ -3957,6 +3958,24 @@ public final class Agent implements AgentHandle {
             }
             if (value > 0) maxHealth = (float) value;
         }
+    }
+
+    /**
+     * In your own world, an agent that comes in creative, adventure or spectator is set to survival. A player rejoining
+     * a world gets the game mode saved for it there, so an old test world brought the crew back in creative (2026-11-29).
+     * Only on joining: a game mode you give an agent afterwards stays.
+     */
+    private void survivalOnJoin(net.minecraft.world.level.GameType mode) {
+        if (mode == net.minecraft.world.level.GameType.SURVIVAL) return;
+        var srv = net.minecraft.client.Minecraft.getInstance().getSingleplayerServer();
+        if (srv == null) return; // someone else's server: not ours to change
+        String who = name;
+        srv.execute(() -> {
+            var p = srv.getPlayerList().getPlayerByName(who);
+            if (p == null || p.gameMode() == net.minecraft.world.level.GameType.SURVIVAL) return;
+            p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            AgentNet.LOG.info("[{}] joined in {}: set to survival", who, mode.getName());
+        });
     }
 
     private void setDimension(CommonPlayerSpawnInfo info) {
