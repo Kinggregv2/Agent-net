@@ -352,6 +352,8 @@ final class XbowCart {
             BlockPos rail = new BlockPos(rx, ry, rz);
             if (eyeDist(fx, eyeY, fz, rail.below()) > 5.0) continue;
             if (friendNear(a, rail)) continue;
+            // Its own blast: never closer than 3 blocks (from 2 its own carts took it from 20 to 8, test 2026-11-29).
+            if (rail.distToCenterSqr(fx, fy + 0.9, fz) < 3.0 * 3.0) continue;
             double enemyOff = Math.hypot(rx + 0.5 - ep.x, rz + 0.5 - ep.z) + Math.abs(ry - enemy.pos().y) * 0.5;
             double self = -1;
             double lx = rx + 0.5 - start.x, ly = ry + 0.4 - start.y, lz = rz + 0.5 - start.z, ll = lx * lx + ly * ly + lz * lz;
@@ -380,7 +382,7 @@ final class XbowCart {
                 int[] hits = new int[1];
                 float[] aim = aim(w, start, rail, fire, plank, enemy.pos(), pierce, hits);
                 if (aim == null) continue;
-                if (self < 0) self = Math.max(0, 8 - Math.sqrt(rail.distToCenterSqr(fx, fy + 0.9, fz))) * CartPvp.exposureOf(w, fx, fy, fz, rail);
+                if (self < 0) self = 3 * Math.max(0, 8 - Math.sqrt(rail.distToCenterSqr(fx, fy + 0.9, fz))) * CartPvp.exposureOf(w, fx, fy, fz, rail);
                 double score = enemyOff * 3 + self + (plank != null ? 2 : 0) - Math.min(hits[0], 10) * 0.3 + (railThere ? -1 : 0);
                 if (best == null || score < best.score())
                     best = new Shot(rail, railThere, fire, on, face, plank, plankOn, plankFace, aim[0], aim[1], hits[0], score);
@@ -404,7 +406,7 @@ final class XbowCart {
         double cx = rail.getX() + 0.5, cz = rail.getZ() + 0.5, cy = rail.getY();
         List<double[]> ok = new ArrayList<>();
         for (int i = -1; i <= 1; i++) for (int k = -1; k <= 1; k++) for (int j = 0; j < 3; j++) {
-            double tx = cx + i * 0.35, tz = cz + k * 0.35, ty = cy + 0.15 + j * 0.25;
+            double tx = cx + i * 0.3, tz = cz + k * 0.3, ty = cy + 0.2 + j * 0.2;
             double dx = tx - start.x, dy = ty - start.y, dz = tz - start.z;
             double h = Math.sqrt(dx * dx + dz * dz);
             float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
@@ -431,7 +433,7 @@ final class XbowCart {
         double yr = Math.toRadians(yaw), pr = Math.toRadians(pitch);
         double vx = -Math.sin(yr) * Math.cos(pr) * 3.15, vy = -Math.sin(pr) * 3.15, vz = Math.cos(yr) * Math.cos(pr) * 3.15;
         double px = start.x, py = start.y, pz = start.z;
-        double m = 0.3;
+        double m = 0; // ProjectileUtil.computeMargin: 0 for a bolt's first ticks (0.3 only after 8): the real box
         double x0 = rail.getX() + 0.01 - m, x1 = rail.getX() + 0.99 + m, y0 = rail.getY() + 0.0625 - m, y1 = rail.getY() + 0.7625 + m, z0 = rail.getZ() + 0.01 - m, z1 = rail.getZ() + 0.99 + m;
         boolean lit = false;
         for (int t = 0; t < 4; t++) {
@@ -465,13 +467,16 @@ final class XbowCart {
             if (p == null) return "(no such player)";
             var lvl = p.level();
             var box = new net.minecraft.world.phys.AABB(s.rail()).inflate(3);
-            int carts = lvl.getEntitiesOfClass(net.minecraft.world.entity.vehicle.minecart.MinecartTNT.class, box).size();
+            var cl = lvl.getEntitiesOfClass(net.minecraft.world.entity.vehicle.minecart.MinecartTNT.class, box);
+            int carts = cl.size();
+            StringBuilder cs = new StringBuilder();
+            for (var c : cl) cs.append(String.format(" cart box %.2f..%.2f y %.2f..%.2f", c.getBoundingBox().minX, c.getBoundingBox().maxX, c.getBoundingBox().minY, c.getBoundingBox().maxY));
             StringBuilder arrows = new StringBuilder();
             for (var ar : lvl.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.AbstractArrow.class, new net.minecraft.world.phys.AABB(s.rail()).inflate(8)))
                 if (ar.getOwner() == p) arrows.append(String.format(" bolt at %.1f %.1f %.1f %s%s", ar.getX(), ar.getY(), ar.getZ(), ar.isOnFire() ? "burning" : "not burning", ar.getDeltaMovement().lengthSqr() < 0.01 ? " (stopped)" : ""));
             var t = srv.getPlayerList().getPlayerByName(enemy.name());
-            return String.format("own HP %.1f, rail block %s, fire block %s, %d TNT carts near,%s; %s at %s, %.1f HP", p.getHealth(), lvl.getBlockState(s.rail()).getBlock().getName().getString(),
-                    lvl.getBlockState(s.fire()).getBlock().getName().getString(), carts, arrows.length() == 0 ? " no bolt" : arrows,
+            return String.format("own HP %.1f, rail block %s, fire block %s, %d TNT carts near%s,%s; %s at %s, %.1f HP", p.getHealth(), lvl.getBlockState(s.rail()).getBlock().getName().getString(),
+                    lvl.getBlockState(s.fire()).getBlock().getName().getString(), carts, cs, arrows.length() == 0 ? " no bolt" : arrows,
                     enemy.name(), t == null ? "?" : String.format("%.1f %.1f %.1f", t.getX(), t.getY(), t.getZ()), t == null ? Float.NaN : t.getHealth());
         } catch (RuntimeException e) { return "(" + e + ")"; }
     }
