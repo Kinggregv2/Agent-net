@@ -70,7 +70,7 @@ final class CartPvp {
         return f >= 0 ? f : slotOf(a, s -> s.getItem() == Items.CROSSBOW);
     }
     static int flameBow(AgentHandle a) { return slotOf(a, s -> s.getItem() == Items.BOW && flame(s)); }
-    private static boolean arrows(AgentHandle a) { return slotOf(a, s -> s.getItem() == Items.ARROW || s.getItem() == Items.SPECTRAL_ARROW || s.getItem() == Items.TIPPED_ARROW) >= 0; }
+    static boolean arrows(AgentHandle a) { return slotOf(a, s -> s.getItem() == Items.ARROW || s.getItem() == Items.SPECTRAL_ARROW || s.getItem() == Items.TIPPED_ARROW) >= 0; }
     private static boolean block(ItemStack s) {
         String id = Gear.id(s);
         return id.equals("minecraft:cobblestone") || id.equals("minecraft:cobbled_deepslate") || id.equals("minecraft:dirt")
@@ -103,6 +103,26 @@ final class CartPvp {
     /** Carts left lying are not reused any more (each needs its own fire in line); kept so the warrior's check still compiles. */
     static BlockPos liveNear(AgentHandle a, Seen enemy) { return null; }
     void startShot(AgentHandle a, BlockPos cart) { }
+
+    /** Instacart with a Flame bow: in reach of the enemy's feet, no walking to a spot and no cover to build. */
+    static boolean instaReady(AgentHandle a, Seen e) {
+        return flameBow(a) >= 0 && arrows(a) && railSlot(a) >= 0 && cartSlot(a) >= 0 && !a.raining() && e.distance() >= 2.5 && e.distance() <= 4.6;
+    }
+
+    /**
+     * The quick cart (the user, 2026-11-29: "that mf is just unable to cart at all": walking to a planned spot and building
+     * cover, it got one cart down in a minute while VexBot walked off). The rail under the enemy's feet (a rail has no
+     * collision, it goes under a player), the cart on it, a full draw of the Flame bow at it. Its own blast protection and
+     * 2.5+ blocks are its cover.
+     */
+    void startInsta(AgentHandle a, Seen e) {
+        crossbow = false;
+        int ex = (int) Math.floor(e.pos().x + evx * 3), ey = (int) Math.floor(e.pos().y + 0.01), ez = (int) Math.floor(e.pos().z + evz * 3);
+        rail = new BlockPos(ex, ey, ez);
+        plan = null; relights = 0; lightAt = 0; total = 0; cartsWanted = 1; cartsPlaced = 0;
+        go(State.RAIL);
+        a.log("§ccart: instacart under " + e.name() + "'s feet at " + rail.toShortString());
+    }
 
     void start(AgentHandle a) {
         int x = crossbowSlot(a);
