@@ -120,6 +120,8 @@ final class PickupModule extends GathererModule {
                 boolean still = false;
                 for (Vec3 v : a.itemsNear(SEARCH)) if (v.distanceToSqr(item) < 1.5 * 1.5) { still = true; break; }
                 if (!still) { if (a.isNavigating()) a.stopNavigation(); state = State.LOOK; return; } // picked up (or someone else got it)
+                if (timer % 40 == 0 && item.distanceToSqr(a.x(), a.y(), a.z()) < 2.5 * 2.5)
+                    dev.agentnet.AgentNet.LOG.info("[{}] next to the item at {} {} {} for {} ticks and not picked up; navigating {}; the server: {}", a.name(), String.format("%.1f", item.x), String.format("%.1f", item.y), String.format("%.1f", item.z), timer, a.isNavigating(), Fight.serverSide(a));
                 if (timer > 20 * 40 || timer > 40 && !a.isNavigating() && a.navStatus().startsWith("failed")) {
                     gaveUp.put(key(item), ticks);
                     if (a.isNavigating()) a.stopNavigation();
