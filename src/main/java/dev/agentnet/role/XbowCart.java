@@ -132,6 +132,9 @@ final class XbowCart {
                 tactic = "cart on " + enemy.name();
                 Shot s = best(a, w, enemy, a.x(), a.y(), a.z());
                 if (s != null) { fire(a, enemy, s, x); return true; }
+                // Aggressive (the user: "cart is a very aggressive game mode"): no shot this tick and it is in reach, the sword
+                // (the fight engine's crits; the crossbow stays loaded), else straight at it.
+                if (enemy.distance() <= 3.3) { noShot++; return false; }
                 move(a, w, enemy, false);
                 if (++noShot % 100 == 0) a.log("§7cart: no cart shot at " + enemy.name() + " from here for " + noShot / 20 + " s");
                 return true;
@@ -145,7 +148,9 @@ final class XbowCart {
     private void fire(AgentHandle a, Seen enemy, Shot s, int xb) {
         if (a.isNavigating()) a.stopNavigation();
         int pierce = Gear.level(a.inventory().get(xb), Enchantments.PIERCING);
-        int want = Math.max(1, Math.min(pierce + 1, 5));
+        // One cart, two while there are plenty: more on one rail add next to nothing (the target is invulnerable for half a
+        // second after the first blast, only a bigger roll counts), and five a shot spent 24 carts in 6 shots (test 2026-11-29).
+        int want = Math.max(1, Math.min(pierce + 1, carts(a) >= 16 ? 2 : 1));
         if (s.plank() != null) { int p = planks(a); if (p >= 0 && p < 9) a.useOnWith(p, s.plankOn().getX(), s.plankOn().getY(), s.plankOn().getZ(), s.plankFace()); }
         if (!s.railThere()) { int r = CartPvp.railSlot(a); if (r < 9) a.useOnWith(r, s.rail().getX(), s.rail().getY() - 1, s.rail().getZ(), Direction.UP); }
         int placed = 0;
@@ -158,6 +163,7 @@ final class XbowCart {
         int f = CartPvp.flintSlot(a);
         if (f < 9) a.useOnWith(f, s.fireOn().getX(), s.fireOn().getY(), s.fireOn().getZ(), s.fireFace());
         a.useHeldWith(xb, s.yaw(), s.pitch());
+        if (shotAt != 0) { dev.agentnet.AgentNet.LOG.info("[{}] cart blast {}: {} from {} to {} HP", a.name(), shots, enemy.name(), String.format("%.1f", hpBefore), String.format("%.1f", a.healthOf(enemy.id()))); }
         shots++;
         hpBefore = a.healthOf(enemy.id());
         shotAt = System.currentTimeMillis();
@@ -184,9 +190,9 @@ final class XbowCart {
     /** No shot from here: walk to the nearest spot that has one, or step up on a block (charging may go on meanwhile). */
     private void move(AgentHandle a, BlockSource w, Seen enemy, boolean charging) {
         double d = enemy.distance();
-        if (d > 7) {
+        if (d > 4.5) {
             goal = null;
-            if (!a.isNavigating() || timer % 20 == 0) a.navigate((int) Math.floor(enemy.pos().x), (int) Math.floor(enemy.pos().y), (int) Math.floor(enemy.pos().z), 3);
+            if (!a.isNavigating() || timer % 10 == 0) a.navigate((int) Math.floor(enemy.pos().x), (int) Math.floor(enemy.pos().y), (int) Math.floor(enemy.pos().z), 2);
             return;
         }
         if (goal != null) {
@@ -210,10 +216,10 @@ final class XbowCart {
             if (++tried > 40) break;
             double ex = enemy.pos().x - (sx + 0.5), ez = enemy.pos().z - (sz + 0.5);
             double ed = Math.hypot(ex, ez);
-            if (ed < 1.5 || ed > 5.5) continue;
+            if (ed < 1.5 || ed > 4.5) continue;
             Shot s = best(a, w, enemy, sx + 0.5, sy, sz + 0.5);
             if (s == null) continue;
-            double cost = Math.abs(dx) + Math.abs(dz) + Math.abs(dy) * 1.5 + s.score();
+            double cost = Math.abs(dx) + Math.abs(dz) + Math.abs(dy) * 1.5 + s.score() + ed;
             if (cost < ps) { ps = cost; pick = new BlockPos(sx, sy, sz); }
         }
         // One block up on its own block: a cart on the ground in front then has the level between them.
@@ -235,7 +241,7 @@ final class XbowCart {
             a.navigate(pick.getX(), pick.getY(), pick.getZ(), 0);
         } else if (!a.isNavigating() || timer % 20 == 0) {
             // Nothing in range: closer, to 3 blocks.
-            a.navigate((int) Math.floor(enemy.pos().x), (int) Math.floor(enemy.pos().y), (int) Math.floor(enemy.pos().z), 3);
+            a.navigate((int) Math.floor(enemy.pos().x), (int) Math.floor(enemy.pos().y), (int) Math.floor(enemy.pos().z), 2);
         }
     }
 
