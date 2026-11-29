@@ -81,8 +81,10 @@ final class PickupModule extends GathererModule {
             case LOOK -> {
                 if (ticks % 10 != 0) return;
                 gaveUp.values().removeIf(t -> ticks - t > 20 * 300);
-                // Full enough, or nothing more around while carrying something: take it in.
-                if (keeper(a) != null && (a.inventoryFill() > 0.5 || idle > 6 && loose(a) > 0 || warLoot(a))) { state = State.DELIVER; timer = 0; dropTicks = 0; return; }
+                // Everything it can carry first, then one trip to the distributor (the user, 2026-11-29: "it should pick up items until
+                // its inventory is full, then give it to the distributor"; it went back after every single item). A partial load only
+                // once nothing has been left on the ground for 30 s.
+                if (keeper(a) != null && (a.inventoryFill() > 0.9 || idle > 60 && loose(a) > 0)) { state = State.DELIVER; timer = 0; dropTicks = 0; return; }
                 // Where a player just died first: all it carried is there, for 5 minutes. Not into the fight that killed it
                 // (an enemy seen within 20 blocks of the spot in the last 30 s: it waits).
                 Vec3 here = new Vec3(a.x(), a.y(), a.z());
