@@ -49,6 +49,8 @@ final class XbowCart {
     private long shotAt;
     private float hpBefore;
     private String lastPlanLog = "";
+    private Shot diag;
+    private int diagAt;
 
     boolean active() { return st != St.OFF; }
 
@@ -103,6 +105,7 @@ final class XbowCart {
         } else { evx = 0; evz = 0; }
         lastEnemy = enemy.pos(); lastEnemyId = enemy.id();
         report(a, enemy);
+        if (diag != null && (total == diagAt + 1 || total == diagAt + 3)) { dev.agentnet.AgentNet.LOG.info("[{}] cart {} +{} ticks, the server: {}", a.name(), shots, total - diagAt, serverCart(a, diag, enemy)); if (total == diagAt + 3) diag = null; }
         arrangeHotbar(a);
 
         int x = crossbow(a);
@@ -173,6 +176,7 @@ final class XbowCart {
                 (int) Math.floor(a.y() + 0.01) - s.rail().getY(), s.margin());
         a.log(how);
         goal = null; noShot = 0;
+        diag = s; diagAt = total;
         go(St.CHARGE);
     }
 
@@ -450,6 +454,26 @@ final class XbowCart {
             vy -= 0.05;
         }
         return false;
+    }
+
+    /** Our own world only: what is at the rail and the fire spot right after the shot, the carts and bolts there, the target. */
+    private static String serverCart(AgentHandle a, Shot s, Seen enemy) {
+        try {
+            var srv = net.minecraft.client.Minecraft.getInstance().getSingleplayerServer();
+            if (srv == null) return "(not our own world)";
+            var p = srv.getPlayerList().getPlayerByName(a.name());
+            if (p == null) return "(no such player)";
+            var lvl = p.level();
+            var box = new net.minecraft.world.phys.AABB(s.rail()).inflate(3);
+            int carts = lvl.getEntitiesOfClass(net.minecraft.world.entity.vehicle.minecart.MinecartTNT.class, box).size();
+            StringBuilder arrows = new StringBuilder();
+            for (var ar : lvl.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.AbstractArrow.class, new net.minecraft.world.phys.AABB(s.rail()).inflate(8)))
+                if (ar.getOwner() == p) arrows.append(String.format(" bolt at %.1f %.1f %.1f %s%s", ar.getX(), ar.getY(), ar.getZ(), ar.isOnFire() ? "burning" : "not burning", ar.getDeltaMovement().lengthSqr() < 0.01 ? " (stopped)" : ""));
+            var t = srv.getPlayerList().getPlayerByName(enemy.name());
+            return String.format("own HP %.1f, rail block %s, fire block %s, %d TNT carts near,%s; %s at %s, %.1f HP", p.getHealth(), lvl.getBlockState(s.rail()).getBlock().getName().getString(),
+                    lvl.getBlockState(s.fire()).getBlock().getName().getString(), carts, arrows.length() == 0 ? " no bolt" : arrows,
+                    enemy.name(), t == null ? "?" : String.format("%.1f %.1f %.1f", t.getX(), t.getY(), t.getZ()), t == null ? Float.NaN : t.getHealth());
+        } catch (RuntimeException e) { return "(" + e + ")"; }
     }
 
     /** One of ours (an agent, a friendly player not in creative or spectator) within 5 blocks of the cart. */
