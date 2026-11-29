@@ -41,6 +41,9 @@ final class CartPvp {
     private Plan plan;
     private BlockPos rail;      // the rail block (the cart sits in it)
     private boolean crossbow, twoCarts;
+    private int cartsWanted = 1, cartsPlaced;
+    /** When the last shot went (ms): the fight engine logs what the blast took. */
+    long cartShotAt;
     int cooldown;
     String tactic = "";
     private net.minecraft.world.phys.Vec3 lastEnemy;
@@ -227,17 +230,24 @@ final class CartPvp {
                     double cx = rail.getX() + 0.5, cy = rail.getY() + 0.4, cz = rail.getZ() + 0.5;
                     boolean feetShielded = !Sight.clear(w, cx, cy, cz, enemy.pos().x, enemy.pos().y + 0.1, enemy.pos().z)
                             && !Sight.clear(w, cx, cy, cz, enemy.pos().x, enemy.pos().y + 0.45, enemy.pos().z);
-                    twoCarts = feetShielded && crossbow && x >= 0 && Gear.level(a.inventory().get(x), Enchantments.PIERCING) > 0 && cartCount(a) >= 2;
-                    if (twoCarts) a.log("§7cart: a block shields " + enemy.name() + "'s feet from the cart: two carts");
+                    // As many carts as the bolt goes through (Piercing N: N+1 of them), always: each rolls its own blast (vanilla
+                    // MinecartTNT: 4 + random x 1.5 x min(5, bolt speed)), and the biggest one lands (the user, 2026-11-29: "pushed to the
+                    // theoretical limit"). Two before, and only when a block shielded its feet.
+                    int pierce = crossbow && x >= 0 ? Gear.level(a.inventory().get(x), Enchantments.PIERCING) : 0;
+                    cartsWanted = Math.max(1, Math.min(Math.min(pierce + 1, 5), cartCount(a)));
+                    cartsPlaced = 1;
+                    twoCarts = cartsWanted > 1;
+                    if (twoCarts) a.log("§7cart: " + cartsWanted + " carts on the rail for one Piercing bolt" + (feetShielded ? " (a block shields its feet too)" : ""));
                     return true;
                 }
-                if (twoCarts && timer == 4) { int c2 = cartSlot(a); if (c2 >= 0) { hold(a, c2); a.lookAt(rail.getX() + 0.5, rail.getY() + 0.1, rail.getZ() + 0.5); } return true; }
-                if (twoCarts && timer == 5) { a.useItemOn(rail.getX(), rail.getY(), rail.getZ(), Direction.UP); return true; }
-                if (timer >= (twoCarts ? 7 : 4)) { a.log("§c" + (twoCarts ? "two carts" : "cart") + " placed at " + rail.toShortString()); go(State.FIRE); }
+                // The next cart every 3 ticks (hold, then place on the same rail).
+                if (cartsPlaced < cartsWanted && timer >= 4 && (timer - 4) % 3 == 0) { int c2 = cartSlot(a); if (c2 >= 0) { hold(a, c2); a.lookAt(rail.getX() + 0.5, rail.getY() + 0.1, rail.getZ() + 0.5); } else cartsWanted = cartsPlaced; return true; }
+                if (cartsPlaced < cartsWanted && timer >= 5 && (timer - 5) % 3 == 0) { a.useItemOn(rail.getX(), rail.getY(), rail.getZ(), Direction.UP); cartsPlaced++; return true; }
+                if (cartsPlaced >= cartsWanted && timer >= 4 + 3 * (cartsWanted - 1)) { a.log("§c" + cartsPlaced + (cartsPlaced > 1 ? " carts" : " cart") + " placed at " + rail.toShortString()); go(State.FIRE); }
             }
             case FIRE -> {
                 // Wait for the enemy to be at the cart; a few seconds at most, a near miss is still worth it.
-                double flight = Math.sqrt(rail.distToCenterSqr(a.x(), a.y() + 1.5, a.z())) / (crossbow ? 3.15 : 1.25) + 4;
+                double flight = Math.sqrt(rail.distToCenterSqr(a.x(), a.y() + 1.5, a.z())) / (crossbow ? 3.15 : 3.0) + (crossbow ? 4 : 24); // a bow: the 20-tick draw first
                 double enemyToCart = Math.sqrt(rail.distToCenterSqr(enemy.pos().x + evx * flight, enemy.pos().y, enemy.pos().z + evz * flight));
                 tactic = String.format("cart ready (%s is %.0f blocks from it)", enemy.name(), enemyToCart);
                 if (friendNear(a, rail)) { tactic = "holding the shot: one of ours is at the cart"; if (timer > 20 * 8) return abort(a, "one of ours stayed at the cart"); return true; }
@@ -282,7 +292,7 @@ final class CartPvp {
             }
             case DRAW -> {
                 aim(a);
-                if (++drawTicks >= 10) { // half drawn: fast enough to fly straight, a smaller blast
+                if (++drawTicks >= 20) { // fully drawn: 3 blocks a tick, and the blast grows with the arrow's speed (4 + random x 1.5 x speed). Half drawn it was 1.25: about power 6 at most
                     a.releaseUse();
                     a.log("§ccart: shot at the cart with the bow");
                     return done(a);
@@ -380,6 +390,7 @@ final class CartPvp {
     }
 
     private boolean done(AgentHandle a) {
+        cartShotAt = System.currentTimeMillis();
         state = State.OFF;
         plan = null;
         lightAt = 0;
@@ -402,7 +413,7 @@ final class CartPvp {
     /** Look at the cart, a little high for the arrow's drop over the distance. */
     private void aim(AgentHandle a) {
         double d = Math.sqrt(rail.distToCenterSqr(a.x(), a.y() + 1.5, a.z()));
-        double speed = crossbow ? 3.15 : 1.25;
+        double speed = crossbow ? 3.15 : 3.0; // a full bow draw now
         double t = d / speed;
         double lift = 0.025 * t * t;
         double[] t3 = target(a);
