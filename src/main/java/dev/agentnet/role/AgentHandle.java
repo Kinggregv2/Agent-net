@@ -260,6 +260,11 @@ public interface AgentHandle {
     /** Use the item in another hotbar slot and go straight back to the one held, in one tick: the held item's attack charge
      *  is not reset (the server only resets it when the item at the end of the tick differs). Looking this way for the use. */
     default void useItemWith(int hotbarSlot, float yaw, float pitch) { selectHotbar(hotbarSlot); look(yaw, pitch); useItem(); }
+    /** Hold this hotbar slot and use it on a block face, in order behind the queued moves (stays held). Several in one tick
+     *  reach the server in the order made: a rail, the carts on it, the fire and the shot all in the same tick. */
+    default void useOnWith(int hotbarSlot, int x, int y, int z, net.minecraft.core.Direction face) { selectHotbar(hotbarSlot); useItemOn(x, y, z, face); }
+    /** Hold this hotbar slot and use it facing this way, in order behind the queued moves (stays held). */
+    default void useHeldWith(int hotbarSlot, float yaw, float pitch) { selectHotbar(hotbarSlot); look(yaw, pitch); useItem(); }
     /** Swing the arm (26.3 punch): the animation everyone sees, and it resets the attack charge. */
     void swingArm();
     /** On the hitlist (and not whitelisted, not one of ours). */

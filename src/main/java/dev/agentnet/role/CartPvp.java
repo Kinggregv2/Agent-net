@@ -399,6 +399,7 @@ final class CartPvp {
      * How much of a body standing at feet (x, y, z) the blast of a cart on this rail reaches, the way the game counts
      * it: straight lines from the cart to a grid of points over the body. 0 = fully shielded, 1 = fully exposed.
      */
+    static double exposureOf(BlockSource w, double x, double y, double z, BlockPos rail) { return exposure(w, x, y, z, rail); }
     private static double exposure(BlockSource w, double x, double y, double z, BlockPos rail) {
         double cx = rail.getX() + 0.5, cy = rail.getY() + 0.4, cz = rail.getZ() + 0.5;
         int all = 0, hit = 0;

@@ -196,7 +196,7 @@ final class Fight {
     private final ElytraMace air = new ElytraMace();
 
     /** In the middle of a move that must not be cut short (the elytra mace): the warrior keeps its hands off and keeps the target. */
-    boolean busy() { return air.active() || cart.active() || tgState != 0; } // (the trident elytra: the warrior's equip step took its elytra off while it charged)
+    boolean busy() { return air.active() || cart.active() || xcart.active() || tgState != 0; } // (the trident elytra: the warrior's equip step took its elytra off while it charged)
     int targetId() { return target; }
     boolean blocksClutch(AgentHandle a) { return air.active() && air.blocksClutch(a); }
 
@@ -689,6 +689,7 @@ final class Fight {
     }
 
     private final CartPvp cart = new CartPvp();
+    private final XbowCart xcart = new XbowCart();
     private final CrystalPvp crystal = new CrystalPvp();
     private float cartHpBefore = Float.NaN;
 
@@ -882,6 +883,16 @@ final class Fight {
         }
         // Step 9d, the TNT minecart (CartPvp: rail, cart, a burning bolt): against players, with the whole kit in the pack.
         if (cart.cooldown > 0) cart.cooldown--;
+        if (xcart.cooldown > 0) xcart.cooldown--;
+        // Crossbow carting, chained (XbowCart): a crossbow, rails, TNT minecarts, flint and steel in the pack.
+        if (xcart.active()) { tactic = xcart.tactic; if (xcart.tick(a, enemy)) return; }
+        if (enemy.player() && !xcart.active() && xcart.cooldown == 0 && !a.airborne() && !air.active() && enemy.distance() <= 24 && XbowCart.ready(a)) {
+            lower(a);
+            if (drawing >= 0) { a.releaseUse(); drawing = -1; }
+            xcart.start(a);
+            charge = 0;
+            return;
+        }
         if (cart.active()) { tactic = cart.tactic; if (cart.tick(a, enemy)) return; }
         if (cart.cartShotAt > 0 && System.currentTimeMillis() - cart.cartShotAt < 60) cartHpBefore = a.healthOf(enemy.id());
         if (cart.cartShotAt > 0 && System.currentTimeMillis() - cart.cartShotAt > 1500) { float now = a.healthOf(enemy.id()); dev.agentnet.AgentNet.LOG.info("[{}] the cart blast: {} from {} to {} HP", a.name(), enemy.name(), String.format("%.1f", cartHpBefore), String.format("%.1f", now)); cart.cartShotAt = 0; }

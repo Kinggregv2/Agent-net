@@ -1636,6 +1636,33 @@ public final class Agent implements AgentHandle {
         for (Packet<?> p : ps) send(p);
     }
 
+    @Override public void useOnWith(int hotbarSlot, int x, int y, int z, Direction face) {
+        if (hotbarSlot < 0 || hotbarSlot > 8) return;
+        java.util.List<Packet<?>> ps = new java.util.ArrayList<>();
+        if (hotbarSlot != selectedSlot) { selectedSlot = hotbarSlot; ps.add(new ServerboundSetCarriedItemPacket(hotbarSlot)); }
+        BlockPos p = new BlockPos(x, y, z);
+        Vec3 hit = Vec3.atCenterOf(p).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        ps.add(new ServerboundUseItemOnPacket(net.minecraft.world.InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, p, false), ++useSequence));
+        inOrder(ps);
+    }
+
+    @Override public void useHeldWith(int hotbarSlot, float yaw, float pitch) {
+        if (hotbarSlot < 0 || hotbarSlot > 8) return;
+        java.util.List<Packet<?>> ps = new java.util.ArrayList<>();
+        if (hotbarSlot != selectedSlot) { selectedSlot = hotbarSlot; ps.add(new ServerboundSetCarriedItemPacket(hotbarSlot)); }
+        pos = pos.withRotation(yaw, pitch);
+        ps.add(new ServerboundUseItemPacket(net.minecraft.world.InteractionHand.MAIN_HAND, ++useSequence, yaw, pitch));
+        inOrder(ps);
+    }
+
+    private void inOrder(java.util.List<Packet<?>> ps) {
+        synchronized (this) {
+            ServerboundMovePlayerPacket last = moveQueue.peekLast();
+            if (last != null) { afterMove.computeIfAbsent(last, k -> new java.util.ArrayList<>()).addAll(ps); return; }
+        }
+        for (Packet<?> p : ps) send(p);
+    }
+
     @Override public void attackWith(int entityId, int hotbarSlot) {
         int back = selectedSlot;
         if (hotbarSlot == back || hotbarSlot < 0 || hotbarSlot > 8) { attack(entityId); return; }
@@ -2798,7 +2825,7 @@ public final class Agent implements AgentHandle {
         for (int i = 0; i < inv.size(); i++) {
             String id = dev.agentnet.role.Gear.id(inv.get(i));
             if (id.equals("minecraft:cobblestone") || id.equals("minecraft:cobbled_deepslate") || id.equals("minecraft:dirt")
-                    || id.equals("minecraft:netherrack") || id.equals("minecraft:stone")) { slot = i; break; }
+                    || id.equals("minecraft:netherrack") || id.equals("minecraft:stone") || id.endsWith("_planks")) { slot = i; break; }
         }
         if (slot < 0) return false;
         int hb = slot < 9 ? slot : 7;
