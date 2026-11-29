@@ -62,6 +62,14 @@ final class PickupModule extends GathererModule {
         return false;
     }
 
+    /** The block to stand in under this point: down to the first solid block (8 at most), one above it. */
+    private static int[] ground(AgentHandle a, Vec3 p) {
+        int x = (int) Math.floor(p.x), y = (int) Math.floor(p.y), z = (int) Math.floor(p.z);
+        if (a.openWorld() instanceof dev.agentnet.pathing.BlockView w)
+            for (int dy = 0; dy < 8; dy++) { var s = w.get(x, y - dy - 1, z); if (s != null && !s.isAir() && !s.canBeReplaced()) return new int[]{x, y - dy, z}; }
+        return new int[]{x, y, z};
+    }
+
     private static long key(Vec3 v) { return ((long) Math.floor(v.x) << 32) ^ ((long) Math.floor(v.z) & 0xffffffffL) ^ ((long) Math.floor(v.y) << 52); }
 
     @Override
@@ -87,7 +95,9 @@ final class PickupModule extends GathererModule {
                         if (!spot.equals(lastSpot)) { lastSpot = spot; a.log("going to clean up where " + spot.who() + " died (" + Math.round(Math.sqrt(sd)) + " blocks)"); }
                         status = "going to where " + spot.who() + " died (" + Math.round(Math.sqrt(sd)) + " blocks)";
                         idle = 0;
-                        if (!a.isNavigating()) a.navigate((int) Math.floor(spot.pos().x), (int) Math.floor(spot.pos().y), (int) Math.floor(spot.pos().z), 2);
+                        // To the ground under where it died: it often dies mid-jump, and a goal in the air was never reached ("stuck for
+                        // 20 s ... goal 14 192 1", cleanup test 2026-11-29).
+                        if (!a.isNavigating()) { int[] g = ground(a, spot.pos()); a.navigate(g[0], g[1], g[2], 2); }
                         return;
                     }
                     Vec3 near = null; double nd = Double.MAX_VALUE;
