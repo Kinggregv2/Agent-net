@@ -519,9 +519,9 @@ final class XbowCart {
             for (var c : cl) cs.append(String.format(" cart box %.2f..%.2f y %.2f..%.2f", c.getBoundingBox().minX, c.getBoundingBox().maxX, c.getBoundingBox().minY, c.getBoundingBox().maxY));
             StringBuilder arrows = new StringBuilder();
             for (var ar : lvl.getEntitiesOfClass(net.minecraft.world.entity.projectile.arrow.AbstractArrow.class, new net.minecraft.world.phys.AABB(s.rail()).inflate(8)))
-                if (ar.getOwner() == p) arrows.append(String.format(" bolt at %.1f %.1f %.1f %s%s", ar.getX(), ar.getY(), ar.getZ(), ar.isOnFire() ? "burning" : "not burning", ar.getDeltaMovement().lengthSqr() < 0.01 ? " (stopped)" : ""));
+                if (ar.getOwner() == p) arrows.append(String.format(" bolt at %.1f %.1f %.1f %s%s", ar.getX(), ar.getY(), ar.getZ(), ar.isOnFire() ? "burning" : "not burning", ar.getDeltaMovement().lengthSqr() < 0.01 ? " (stopped)" : "") + String.format(" v %.2f %.2f %.2f age %d", ar.getDeltaMovement().x, ar.getDeltaMovement().y, ar.getDeltaMovement().z, ar.tickCount));
             var t = srv.getPlayerList().getPlayerByName(enemy.name());
-            return String.format("own HP %.1f, rail block %s, fire block %s, %d TNT carts near%s,%s; %s at %s, %.1f HP", p.getHealth(), lvl.getBlockState(s.rail()).getBlock().getName().getString(),
+            return String.format("aim sent %.1f %.1f, server facing %.1f %.1f, at %.2f %.2f %.2f, held %s; ", s.yaw(), s.pitch(), p.getYRot(), p.getXRot(), p.getX(), p.getY(), p.getZ(), p.getMainHandItem().getItem()) + String.format("own HP %.1f, rail block %s, fire block %s, %d TNT carts near%s,%s; %s at %s, %.1f HP", p.getHealth(), lvl.getBlockState(s.rail()).getBlock().getName().getString(),
                     lvl.getBlockState(s.fire()).getBlock().getName().getString(), carts, cs, arrows.length() == 0 ? " no bolt" : arrows,
                     enemy.name(), t == null ? "?" : String.format("%.1f %.1f %.1f", t.getX(), t.getY(), t.getZ()), t == null ? Float.NaN : t.getHealth());
         } catch (RuntimeException e) { return "(" + e + ")"; }
