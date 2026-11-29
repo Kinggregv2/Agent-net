@@ -50,6 +50,8 @@ final class XbowCart {
     private float hpBefore;
     private String lastPlanLog = "";
     private Shot diag;
+    /** Where its own carts went (rail, when): those are not dodged or broken. */
+    private final java.util.Deque<long[]> ownRails = new java.util.ArrayDeque<>();
     private int diagAt;
 
     boolean active() { return st != St.OFF; }
@@ -133,8 +135,9 @@ final class XbowCart {
             case READY -> {
                 if (!loaded) { go(St.CHARGE); return true; }
                 tactic = "cart on " + enemy.name();
-                Shot s = best(a, w, enemy, a.x(), a.y(), a.z());
-                if (s != null) { fire(a, enemy, s, x); return true; }
+                // Only standing still: knocked about, the server has it somewhere else and the bolt went wide (test 2026-11-29).
+                Shot s = a.airborne() || a.horizontalSpeed() > 0.2 ? null : best(a, w, enemy, a.x(), a.y(), a.z());
+                if (s != null && s.margin() >= 4) { fire(a, enemy, s, x); return true; }
                 // Aggressive (the user: "cart is a very aggressive game mode"): no shot this tick and it is in reach, the sword
                 // (the fight engine's crits; the crossbow stays loaded), else straight at it.
                 if (enemy.distance() <= 3.3) { noShot++; return false; }
@@ -177,6 +180,8 @@ final class XbowCart {
         a.log(how);
         goal = null; noShot = 0;
         diag = s; diagAt = total;
+        ownRails.addLast(new long[]{s.rail().asLong(), System.currentTimeMillis()});
+        while (ownRails.size() > 12) ownRails.removeFirst();
         go(St.CHARGE);
     }
 
@@ -188,6 +193,47 @@ final class XbowCart {
         if (!(now < hpBefore)) misses++;
         shotAt = 0;
     }
+
+    // ------------------------------------------------------------------ the enemy's carts
+
+    /**
+     * An enemy TNT minecart near it (the user, 2026-11-29: "horrible at avoiding carts"): in reach, one sword hit breaks it
+     * (a cart standing still is dropped as an item, it doesn't go off: MinecartTNT.destroy); out of reach but close, away
+     * from it, out of the line. True when it did something this tick.
+     */
+    boolean defend(AgentHandle a) {
+        long now = System.currentTimeMillis();
+        Seen near = null;
+        for (Seen s : a.entitiesNear(6)) {
+            if (!s.name().equals("tnt_minecart")) continue;
+            boolean ours = false;
+            for (long[] r : ownRails) {
+                if (now - r[1] > 3000) continue;
+                BlockPos b = BlockPos.of(r[0]);
+                if (b.distToCenterSqr(s.pos().x, s.pos().y + 0.3, s.pos().z) < 1.6 * 1.6) { ours = true; break; }
+            }
+            if (ours) continue;
+            if (near == null || s.distance() < near.distance()) near = s;
+        }
+        if (near == null) return false;
+        if (near.distance() <= 3.0) {
+            int sw = -1;
+            List<ItemStack> inv = a.inventory();
+            for (int i = 0; i < 9; i++) { String id = Gear.id(inv.get(i)); if (id.endsWith("_sword") || id.endsWith("_axe") || id.endsWith("mace")) { sw = i; break; } }
+            if (sw < 0) for (int i = 9; i < inv.size(); i++) { String id = Gear.id(inv.get(i)); if (id.endsWith("_sword") || id.endsWith("_axe")) { a.moveToHotbar(i, 8); sw = 8; break; } }
+            a.lookAt(near.pos().x, near.pos().y + 0.35, near.pos().z);
+            if (sw >= 0) a.attackWith(near.id(), sw); else a.attack(near.id());
+            if (now - defendSaid > 2000) { defendSaid = now; a.log(String.format("§ecart: breaking an enemy cart %.1f blocks away", near.distance())); }
+            if (st == St.CHARGE) timer = 0; // the swap cancelled the loading: again
+            return true;
+        }
+        double dx = a.x() - near.pos().x, dz = a.z() - near.pos().z, l = Math.max(0.01, Math.hypot(dx, dz));
+        if (a.isNavigating()) a.stopNavigation();
+        a.stepToward(a.x() + dx / l * 2, a.z() + dz / l * 2);
+        if (now - defendSaid > 2000) { defendSaid = now; a.log(String.format("§ecart: away from an enemy cart %.1f blocks off", near.distance())); }
+        return true;
+    }
+    private long defendSaid;
 
     // ------------------------------------------------------------------ getting to a spot
 

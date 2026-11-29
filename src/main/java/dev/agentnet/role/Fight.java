@@ -884,6 +884,8 @@ final class Fight {
         // Step 9d, the TNT minecart (CartPvp: rail, cart, a burning bolt): against players, with the whole kit in the pack.
         if (cart.cooldown > 0) cart.cooldown--;
         if (xcart.cooldown > 0) xcart.cooldown--;
+        // Enemy TNT minecarts near it: broken or stepped away from, before anything else.
+        if (enemy.player() && !a.airborne() && xcart.defend(a)) return;
         // Crossbow carting, chained (XbowCart): a crossbow, rails, TNT minecarts, flint and steel in the pack.
         if (xcart.active()) { tactic = xcart.tactic; if (xcart.tick(a, enemy)) return; }
         if (enemy.player() && !xcart.active() && xcart.cooldown == 0 && !a.airborne() && !air.active() && enemy.distance() <= 24 && XbowCart.ready(a)) {
